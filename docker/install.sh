@@ -5,19 +5,21 @@
 # whole of it: a launcher script and a jar.
 
 apk add --update bash
-apk add --virtual=build-dependencies curl wget ca-certificates
+apk add --virtual=build-dependencies git wget ca-certificates
 
-# github redirects the releases/latest URL to the tag of the newest release,
-# so the version is read from where it is redirected to. That asks nothing of
-# the API, which rate limits by IP and would make a build depend on how busy
-# the runner's neighbours had been.
+# The newest stable release is the highest X.Y.Z tag, so release candidates,
+# whose tags carry a suffix, are left out. It is not github's releases/latest,
+# which names whichever release was published last: an LTS patch published
+# after a newer minor would win, and the LTS line ships without scala-cli.
 #
-# curl reports the redirect target itself, so no header has to be parsed.
-# busybox grep, which is the grep here, has no long options anyway.
-readonly LATEST_URL=$(curl --silent --output /dev/null \
-  --write-out '%{redirect_url}' \
-  https://github.com/scala/scala3/releases/latest)
-readonly SCALA_VERSION="${LATEST_URL##*/tag/}"
+# The tags are read with git, which asks nothing of the API, since that rate
+# limits by IP and would make a build depend on how busy the runner's
+# neighbours had been. busybox sort, which is the sort here, has no long
+# options, so the version sort is -V.
+readonly SCALA_VERSION=$(git ls-remote --tags --refs https://github.com/scala/scala3.git \
+  | sed -n 's|.*refs/tags/\([0-9]*\.[0-9]*\.[0-9]*\)$|\1|p' \
+  | sort -V \
+  | tail -n 1)
 
 if [ -z "${SCALA_VERSION}" ]; then
   echo 'ERROR: could not resolve the newest stable scala release' >&2
